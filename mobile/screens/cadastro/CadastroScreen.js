@@ -61,7 +61,11 @@ export default function CadastroScreen({ navigation }) {
     }
 
     setErros(novosErros);
-    return Object.keys(novosErros).length === 0;
+    if (Object.keys(novosErros).length > 0) {
+        Alert.alert('Atenção', Object.values(novosErros)[0]);
+        return false;
+}
+return true;
   }
 
   function avancarEtapa() {

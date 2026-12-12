@@ -37,14 +37,20 @@ const upload = multer({
 // ==========================================
 // 1. AUTENTICAÇÃO (CADASTRO E LOGIN)
 // ==========================================
-app.post('/api/auth/cadastrar', async (req, res) => {
+async function handleCadastroUsuario(req, res) {
   const {
     nomeUsuario,
-    emailUsuario,
     senhaUsuario,
+    cpfUsuario,
+    nascimentoUsuario,
+    emailUsuario,
     celularUsuario,
-    cpfCnpjUsuario,
-    tipoUsuario,
+    cepUsuario,
+    logradouroUsuario,
+    numeroCasaUsuario,
+    bairroUsuario,
+    cidadeUsuario,
+    ativoUsuario,
   } = req.body;
 
   if (!nomeUsuario || !emailUsuario || !senhaUsuario) {
@@ -64,33 +70,55 @@ app.post('/api/auth/cadastrar', async (req, res) => {
     const senhaHash = await bcrypt.hash(senhaUsuario, 10);
 
     const [resultado] = await pool.execute(
-      `INSERT INTO usuario (nomeUsuario, emailUsuario, senhaUsuario, celularUsuario, cpfCnpjUsuario, tipoUsuario)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO usuario (
+        nomeUsuario,
+        senhaUsuario,
+        cpfUsuario,
+        nascimentoUsuario,
+        emailUsuario,
+        celularUsuario,
+        cepUsuario,
+        logradouroUsuario,
+        numeroCasaUsuario,
+        bairroUsuario,
+        cidadeUsuario,
+        ativoUsuario
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         nomeUsuario,
-        emailUsuario,
         senhaHash,
+        cpfUsuario || null,
+        nascimentoUsuario || null,
+        emailUsuario,
         celularUsuario || null,
-        cpfCnpjUsuario || null,
-        tipoUsuario || 'cliente',
+        cepUsuario || null,
+        logradouroUsuario || null,
+        numeroCasaUsuario || null,
+        bairroUsuario || null,
+        cidadeUsuario || null,
+        ativoUsuario !== undefined ? (ativoUsuario ? 1 : 0) : 1,
       ]
     );
 
     res.status(201).json({
-      idUsuario: resultado.insertId,
-      nomeUsuario,
-      emailUsuario,
-      celularUsuario: celularUsuario || null,
-      cpfCnpjUsuario: cpfCnpjUsuario || null,
-      tipoUsuario: tipoUsuario || 'cliente',
+      message: 'Usuário cadastrado com sucesso!',
+      usuario: {
+        idUsuario: resultado.insertId,
+        nomeUsuario,
+        emailUsuario,
+        celularUsuario: celularUsuario || null,
+      },
     });
   } catch (erro) {
-    console.error(erro);
-    res.status(500).json({ message: 'Erro ao cadastrar usuário.' });
+    console.error('Erro no cadastro:', erro);
+    res.status(500).json({ message: erro.sqlMessage || 'Erro ao cadastrar usuário.' });
   }
-});
+}
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/usuarios/cadastrar', handleCadastroUsuario);
+app.post('/auth/cadastrar', handleCadastroUsuario);
+
+app.post('/auth/login', async (req, res) => {
   const { emailUsuario, senhaUsuario } = req.body;
 
   if (!emailUsuario || !senhaUsuario) {
@@ -115,7 +143,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     delete usuario.senhaUsuario;
-    res.json(usuario);
+    res.json({ usuario });
   } catch (erro) {
     console.error(erro);
     res.status(500).json({ message: 'Erro ao realizar login.' });
@@ -125,7 +153,7 @@ app.post('/api/auth/login', async (req, res) => {
 // ==========================================
 // 2. PRESTADORES E EDIÇÃO DE PERFIL
 // ==========================================
-app.get('/api/prestadores', async (req, res) => {
+app.get('/prestadores', async (req, res) => {
   const { categoria, busca } = req.query;
 
   try {
@@ -155,7 +183,7 @@ app.get('/api/prestadores', async (req, res) => {
   }
 });
 
-app.put('/api/prestadores/:id', async (req, res) => {
+app.put('/prestadores/:id', async (req, res) => {
   const { id } = req.params;
   const { descricaoPrestador, categoriaServico } = req.body;
 
@@ -171,7 +199,7 @@ app.put('/api/prestadores/:id', async (req, res) => {
   }
 });
 
-app.post('/api/prestadores/:id/logo', upload.single('logotipo'), async (req, res) => {
+app.post('/prestadores/:id/logo', upload.single('logotipo'), async (req, res) => {
   const { id } = req.params;
 
   if (!req.file) {
@@ -195,7 +223,7 @@ app.post('/api/prestadores/:id/logo', upload.single('logotipo'), async (req, res
 // ==========================================
 // 3. PACOTES E ASSINATURAS
 // ==========================================
-app.get('/api/pacotes', async (req, res) => {
+app.get('/pacotes', async (req, res) => {
   try {
     const [rows] = await pool.execute('SELECT * FROM pacote');
     res.json(rows);
@@ -205,7 +233,7 @@ app.get('/api/pacotes', async (req, res) => {
   }
 });
 
-app.post('/api/assinaturas/simular', async (req, res) => {
+app.post('/assinaturas/simular', async (req, res) => {
   const {
     idUsuario,
     idPacote,
@@ -220,21 +248,18 @@ app.post('/api/assinaturas/simular', async (req, res) => {
 
   try {
     const [prestadoresExistentes] = await pool.execute(
-      'SELECT idPrestador FROM prestador WHERE idUsuario = ?',
+      'SELECT idUsuario FROM prestador WHERE idUsuario = ?',
       [idUsuario]
     );
 
-    let idPrestador;
-
     if (prestadoresExistentes.length > 0) {
-      idPrestador = prestadoresExistentes[0].idPrestador;
       await pool.execute(
         `UPDATE prestador
          SET nomeFantasiaPrestador = COALESCE(?, nomeFantasiaPrestador),
              categoriaServico = COALESCE(?, categoriaServico),
              descricaoPrestador = COALESCE(?, descricaoPrestador)
-         WHERE idPrestador = ?`,
-        [nomeFantasiaPrestador || null, categoriaServico || null, descricaoPrestador || null, idPrestador]
+         WHERE idUsuario = ?`,
+        [nomeFantasiaPrestador || null, categoriaServico || null, descricaoPrestador || null, idUsuario]
       );
     } else {
       const [usuarioRows] = await pool.execute(
@@ -243,7 +268,7 @@ app.post('/api/assinaturas/simular', async (req, res) => {
       );
       const nomePadrao = usuarioRows[0]?.nomeUsuario || 'Prestador';
 
-      const [novoPrestador] = await pool.execute(
+      await pool.execute(
         `INSERT INTO prestador (idUsuario, nomeFantasiaPrestador, categoriaServico, descricaoPrestador)
          VALUES (?, ?, ?, ?)`,
         [
@@ -253,23 +278,17 @@ app.post('/api/assinaturas/simular', async (req, res) => {
           descricaoPrestador || '',
         ]
       );
-      idPrestador = novoPrestador.insertId;
     }
 
     await pool.execute(
-      `INSERT INTO assinatura (idPrestador, idPacote, dataInicioAssinatura, statusAssinatura)
+      `INSERT INTO assinatura (idUsuario, idPacote, dataInicioAssinatura, statusAssinatura)
        VALUES (?, ?, CURDATE(), 'ativa')`,
-      [idPrestador, idPacote]
-    );
-
-    await pool.execute(
-      "UPDATE usuario SET tipoUsuario = 'prestador' WHERE idUsuario = ?",
-      [idUsuario]
+      [idUsuario, idPacote]
     );
 
     res.status(201).json({
       message: 'Assinatura ativada com sucesso!',
-      idPrestador,
+      idUsuario,
     });
   } catch (erro) {
     console.error(erro);
@@ -280,7 +299,7 @@ app.post('/api/assinaturas/simular', async (req, res) => {
 // ==========================================
 // 4. PEDIDOS / SOLICITAÇÕES
 // ==========================================
-app.get('/api/pedidos', async (req, res) => {
+app.get('/pedidos', async (req, res) => {
   const { idUsuario } = req.query;
 
   try {
@@ -300,7 +319,7 @@ app.get('/api/pedidos', async (req, res) => {
   }
 });
 
-app.post('/api/pedidos', async (req, res) => {
+app.post('/pedidos', async (req, res) => {
   const { idUsuario, idPrestador, descricaoPedido, statusPedido } = req.body;
 
   try {
