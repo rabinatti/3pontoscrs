@@ -124,3 +124,6 @@ O modelo conceitual divide-se em dois núcleos principais:
 2. **Endereços Múltiplos:** Suporte a um ou múltiplos endereços por usuário (atendimento residencial e comercial).
 3. **Prazos de Bloqueio:** Definição exata do tempo limite tolerado para avaliação antes do bloqueio automático da conta.
 4. **Diferenciais dos Pacotes:** Atributos específicos que diferenciam os planos Básico, Plus e Premium (ex: destaque na busca, limite de fotos).
+
+## 8\. Link
+https://c-rabinatti-l4fqds-mxqnq0ucvngcvqn8.on.expo.app
