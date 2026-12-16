@@ -26,6 +26,7 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
   const [usuarioLogado, setUsuarioLogado] = useState(null);
   const [ehDono, setEhDono] = useState(false);
   const [editando, setEditando] = useState(false);
+  const [nomeFantasia, setNomeFantasia] = useState(prestador.nomeFantasiaPrestador || '');
   const [descricao, setDescricao] = useState(prestador.descricaoPrestador || '');
   const [logoUrl, setLogoUrl] = useState(prestador.logotipoUrlPrestador || null);
   const [salvando, setSalvando] = useState(false);
@@ -33,7 +34,6 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
 
   const baseHost = API_BASE_URL.replace('/api', '');
 
-  // Aceita array de URLs/objetos em prestador.fotos ou string separada por vírgula
   const fotosCarrossel = Array.isArray(prestador.fotos)
     ? prestador.fotos.map((f) => (typeof f === 'string' ? f : f.urlFoto)).filter(Boolean)
     : typeof prestador.fotos === 'string' && prestador.fotos.trim()
@@ -49,23 +49,32 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
     });
   }, [prestador.idUsuario]);
 
-  const iniciais = (prestador.nomeFantasiaPrestador || 'PR')
+  const nomeExibido = nomeFantasia || prestador.nomeFantasiaPrestador || 'Prestador';
+
+  const iniciais = nomeExibido
     .split(' ')
     .slice(0, 2)
     .map((p) => p[0])
     .join('')
     .toUpperCase();
 
-  const telefoneBruto = prestador.celularUsuario || prestador.contatoPrestador || prestador.whatsappPrestador || '';
+  const telefoneBruto =
+    prestador.celularUsuario || prestador.contatoPrestador || prestador.whatsappPrestador || '';
   const emailContato = prestador.emailUsuario || prestador.emailPrestador || '';
 
   async function salvarPerfil() {
+    if (!nomeFantasia.trim()) {
+      Alert.alert('Atenção', 'Informe o nome fantasia.');
+      return;
+    }
+
     setSalvando(true);
     try {
       const resp = await fetch(`${API_BASE_URL}/prestadores/${prestador.idUsuario}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          nomeFantasiaPrestador: nomeFantasia.trim(),
           descricaoPrestador: descricao,
         }),
       });
@@ -75,6 +84,8 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
         throw new Error(dados.message || dados.erro || 'Erro ao atualizar perfil.');
       }
 
+      setNomeFantasia(dados.nomeFantasiaPrestador ?? nomeFantasia.trim());
+      setDescricao(dados.descricaoPrestador ?? descricao);
       setEditando(false);
       Alert.alert('Sucesso', 'Perfil atualizado!');
     } catch (erro) {
@@ -173,7 +184,7 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
       await realizarPedido(usuarioLogado.idUsuario, prestador.idUsuario, idServico);
 
       const mensagem = encodeURIComponent(
-        `Olá ${prestador.nomeFantasiaPrestador}, encontrei seu perfil no PredialLink e gostaria de solicitar um orçamento.`
+        `Olá ${nomeExibido}, encontrei seu perfil no PredialLink e gostaria de solicitar um orçamento.`
       );
       await Linking.openURL(`https://wa.me/55${numeroLimpo}?text=${mensagem}`);
     } catch (erro) {
@@ -237,9 +248,17 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
           </View>
 
           <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#0F2537', marginTop: 12 }}>
-            {prestador.nomeFantasiaPrestador || 'Prestador'}
+            {nomeExibido}
           </Text>
-          <Text style={{ fontSize: 14, color: '#E86C24', fontWeight: '600', marginTop: 4, textAlign: 'center' }}>
+          <Text
+            style={{
+              fontSize: 14,
+              color: '#E86C24',
+              fontWeight: '600',
+              marginTop: 4,
+              textAlign: 'center',
+            }}
+          >
             {prestador.servicos || 'Serviços não informados'}
           </Text>
         </View>
@@ -273,6 +292,22 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
 
           {editando ? (
             <View style={{ gap: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F2537' }}>
+                Nome fantasia
+              </Text>
+              <TextInput
+                value={nomeFantasia}
+                onChangeText={setNomeFantasia}
+                placeholder="Nome fantasia do negócio..."
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#CBD5E0',
+                  borderRadius: 8,
+                  padding: 10,
+                  color: '#0F2537',
+                }}
+              />
+
               <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F2537' }}>
                 Descrição dos serviços
               </Text>
@@ -314,7 +349,7 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
           )}
         </View>
 
-        {/* Carrossel de fotos (substitui os quadrados cortados e avaliações) */}
+        {/* Carrossel de fotos */}
         <View
           style={{
             backgroundColor: '#FFFFFF',
@@ -336,16 +371,17 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
           </Text>
 
           {fotosCarrossel.length > 0 ? (
-            <ScrollView
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-            >
+            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
               {fotosCarrossel.map((url, idx) => (
                 <View key={`${url}-${idx}`} style={{ width: SCREEN_WIDTH - 32, paddingHorizontal: 16 }}>
                   <Image
                     source={{ uri: url.startsWith('http') ? url : `${baseHost}${url}` }}
-                    style={{ width: '100%', height: 190, borderRadius: 10, backgroundColor: '#EDF2F7' }}
+                    style={{
+                      width: '100%',
+                      height: 190,
+                      borderRadius: 10,
+                      backgroundColor: '#EDF2F7',
+                    }}
                     resizeMode="cover"
                   />
                 </View>
@@ -387,7 +423,7 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
           </View>
         </View>
 
-        {/* Botão WhatsApp: registra pedido em aberto e abre WhatsApp */}
+        {/* Botão WhatsApp */}
         <TouchableOpacity
           onPress={contatarERegistrarPedido}
           disabled={enviandoContato}

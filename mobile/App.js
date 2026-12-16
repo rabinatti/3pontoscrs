@@ -18,6 +18,7 @@ import PerfilPrestadorScreen from './screens/perfilPrestador/PerfilPrestadorScre
 import MeusPedidosScreen from './screens/meusPedidos/MeusPedidosScreen';
 import PlanosScreen from './screens/planos/PlanosScreen';
 import PerfilScreen from './screens/perfil/PerfilScreen';
+import ConfiguracaoPrestadorScreen from './screens/configuracaoPrestador/ConfiguracaoPrestadorScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -33,7 +34,7 @@ function MainTabs() {
         tabBarInactiveTintColor: '#64748B',
         tabBarStyle: {
           height: 62 + Math.max(insets.bottom, 16),
-          paddingBottom: + Math.max(insets.bottom, 16),
+          paddingBottom: Math.max(insets.bottom, 16),
           paddingTop: 6,
           backgroundColor: '#FFFFFF',
           borderTopColor: '#E2E8F0',
@@ -67,6 +68,7 @@ export default function App() {
           <Stack.Screen name="Cadastro" component={CadastroScreen} />
           <Stack.Screen name="MainTabs" component={MainTabs} />
           <Stack.Screen name="PerfilPrestador" component={PerfilPrestadorScreen} />
+          <Stack.Screen name="ConfiguracaoPrestador" component={ConfiguracaoPrestadorScreen} />
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

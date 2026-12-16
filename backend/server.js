@@ -25,7 +25,8 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname) || '.jpg';
-    cb(null, `logo_${req.params.id}_${Date.now()}${ext}`);
+    const idAlvo = req.params.idUsuario || req.params.id || '0';
+    cb(null, `logo_${idAlvo}_${Date.now()}${ext}`);
   },
 });
 
@@ -150,6 +151,79 @@ app.post('/auth/login', async (req, res) => {
   }
 });
 
+app.put('/usuarios/:id', async (req, res) => {
+  const { id } = req.params;
+  const {
+    emailUsuario,
+    celularUsuario,
+    cepUsuario,
+    logradouroUsuario,
+    numeroCasaUsuario,
+    bairroUsuario,
+    cidadeUsuario,
+  } = req.body;
+
+  if (!emailUsuario || !celularUsuario) {
+    return res.status(400).json({ message: 'E-mail e celular são obrigatórios.' });
+  }
+
+  try {
+    const [result] = await pool.execute(
+      `UPDATE usuario
+      SET
+        emailUsuario = ?,
+        celularUsuario = ?,
+        cepUsuario = ?,
+        logradouroUsuario = ?,
+        numeroCasaUsuario = ?,
+        bairroUsuario = ?,
+        cidadeUsuario = ?
+      WHERE idUsuario = ?`,
+      [
+        String(emailUsuario).trim(),
+        String(celularUsuario).trim(),
+        String(cepUsuario || '').trim(),
+        String(logradouroUsuario || '').trim(),
+        String(numeroCasaUsuario || '').trim(),
+        String(bairroUsuario || '').trim(),
+        String(cidadeUsuario || '').trim(),
+        Number(id),
+      ]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: 'Usuário não encontrado.' });
+    }
+
+    const [rows] = await pool.execute(
+      `SELECT
+        idUsuario,
+        nomeUsuario,
+        cpfUsuario,
+        nascimentoUsuario,
+        emailUsuario,
+        celularUsuario,
+        cepUsuario,
+        logradouroUsuario,
+        numeroCasaUsuario,
+        bairroUsuario,
+        cidadeUsuario,
+        ativoUsuario
+      FROM usuario
+      WHERE idUsuario = ?`,
+      [Number(id)]
+    );
+
+    return res.json(rows[0]);
+  } catch (erro) {
+    if (erro && erro.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ message: 'Este e-mail já está em uso por outra conta.' });
+    }
+    console.error('Erro detalhado PUT /usuarios/:id:', erro);
+    return res.status(500).json({ message: 'Erro ao atualizar perfil do usuário.' });
+  }
+});
+
 // ==========================================
 // 2. PRESTADORES E EDIÇÃO DE PERFIL
 // ==========================================
@@ -230,76 +304,250 @@ app.get('/prestadores', async (req, res) => {
   }
 });
 
-app.put('/prestadores/:id', async (req, res) => {
-  const { id } = req.params;
-  const { descricaoPrestador, nomeFantasiaPrestador, servicosIds } = req.body;
+app.get('/servicos', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT idServico, nomeServico FROM servico ORDER BY nomeServico'
+    );
+    res.json(rows);
+  } catch (erro) {
+    console.error('Erro GET /servicos:', erro);
+    res.status(500).json({ message: 'Erro ao buscar serviços.' });
+  }
+});
+
+app.put('/prestadores/:idUsuario', async (req, res) => {
+  const idUsuario = Number(req.params.idUsuario);
+  const {
+    nomeFantasiaPrestador,
+    descricaoPrestador,
+    logotipoUrlPrestador,
+    contatoPrestador,
+    disponivelPrestador,
+    idsServico,
+    servicosIds,
+    fotos,
+  } = req.body;
+
+  if (!idUsuario) {
+    return res.status(400).json({ message: 'idUsuario inválido.' });
+  }
+
+  const listaServicos = Array.isArray(idsServico) ? idsServico : servicosIds;
 
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
 
-    if (nomeFantasiaPrestador !== undefined) {
-      await conn.execute(
-        'UPDATE prestador SET nomeFantasiaPrestador = ?, descricaoPrestador = ? WHERE idUsuario = ?',
-        [nomeFantasiaPrestador, descricaoPrestador ?? '', id]
-      );
-    } else {
-      await conn.execute(
-        'UPDATE prestador SET descricaoPrestador = ? WHERE idUsuario = ?',
-        [descricaoPrestador ?? '', id]
-      );
+    const [atualRows] = await conn.execute(
+      `SELECT
+        idUsuario,
+        nomeFantasiaPrestador,
+        descricaoPrestador,
+        logotipoUrlPrestador,
+        contatoPrestador,
+        disponivelPrestador
+       FROM prestador
+       WHERE idUsuario = ?`,
+      [idUsuario]
+    );
+
+    if (atualRows.length === 0) {
+      await conn.rollback();
+      return res.status(404).json({ message: 'Prestador não encontrado.' });
     }
 
-    if (Array.isArray(servicosIds)) {
-      await conn.execute(
-        'DELETE FROM prestador_servico WHERE idPrestador = ?',
-        [id]
-      );
+    const atual = atualRows[0];
 
-      for (const idServico of servicosIds) {
+    const novoNomeFantasia =
+      nomeFantasiaPrestador !== undefined
+        ? String(nomeFantasiaPrestador).trim()
+        : atual.nomeFantasiaPrestador;
+
+    if (!novoNomeFantasia) {
+      await conn.rollback();
+      return res.status(400).json({ message: 'Nome fantasia é obrigatório.' });
+    }
+
+    const novaDescricao =
+      descricaoPrestador !== undefined
+        ? String(descricaoPrestador).trim()
+        : atual.descricaoPrestador;
+
+    const novoLogo =
+      logotipoUrlPrestador !== undefined
+        ? String(logotipoUrlPrestador || '').trim() || null
+        : atual.logotipoUrlPrestador;
+
+    const novoContato =
+      contatoPrestador !== undefined
+        ? String(contatoPrestador || '').trim() || null
+        : atual.contatoPrestador;
+
+    const novaDisponibilidade =
+      disponivelPrestador !== undefined
+        ? disponivelPrestador
+          ? 1
+          : 0
+        : atual.disponivelPrestador;
+
+    if (Array.isArray(listaServicos)) {
+      let limiteServicos = 3;
+      try {
+        const [planoRows] = await conn.execute(
+          `SELECT pac.limiteServicos
+           FROM assinatura a
+           JOIN pacote pac ON pac.idPacote = a.idPacote
+           WHERE a.idPrestador = ?
+           ORDER BY a.idAssinatura DESC
+           LIMIT 1`,
+          [idUsuario]
+        );
+        if (planoRows.length > 0 && planoRows[0].limiteServicos) {
+          limiteServicos = Number(planoRows[0].limiteServicos);
+        }
+      } catch {
+        // Mantém limite padrão caso a coluna/tabela varie
+      }
+
+      const servicosLimpos = [...new Set(listaServicos.map(Number).filter(Boolean))];
+      if (servicosLimpos.length > limiteServicos) {
+        await conn.rollback();
+        return res.status(400).json({
+          message: `Seu plano permite até ${limiteServicos} serviço(s).`,
+        });
+      }
+
+      await conn.execute('DELETE FROM prestador_servico WHERE idPrestador = ?', [idUsuario]);
+      for (const idServico of servicosLimpos) {
         await conn.execute(
           'INSERT INTO prestador_servico (idPrestador, idServico) VALUES (?, ?)',
-          [id, idServico]
+          [idUsuario, idServico]
         );
       }
     }
 
+    if (Array.isArray(fotos)) {
+      const fotosLimpa = [
+        ...new Set(fotos.map((f) => String(f || '').trim()).filter(Boolean)),
+      ];
+
+      await conn.execute('DELETE FROM prestador_foto WHERE idPrestador = ?', [idUsuario]);
+      for (const urlFoto of fotosLimpa) {
+        await conn.execute(
+          'INSERT INTO prestador_foto (idPrestador, urlFoto) VALUES (?, ?)',
+          [idUsuario, urlFoto]
+        );
+      }
+    }
+
+    await conn.execute(
+      `UPDATE prestador
+       SET
+         nomeFantasiaPrestador = ?,
+         descricaoPrestador = ?,
+         logotipoUrlPrestador = ?,
+         contatoPrestador = ?,
+         disponivelPrestador = ?
+       WHERE idUsuario = ?`,
+      [
+        novoNomeFantasia,
+        novaDescricao,
+        novoLogo,
+        novoContato,
+        novaDisponibilidade,
+        idUsuario,
+      ]
+    );
+
     await conn.commit();
-    res.json({ message: 'Perfil atualizado com sucesso.' });
+
+    const [atualizado] = await pool.execute(
+      `SELECT
+        idUsuario,
+        nomeFantasiaPrestador,
+        descricaoPrestador,
+        logotipoUrlPrestador,
+        contatoPrestador,
+        disponivelPrestador
+       FROM prestador
+       WHERE idUsuario = ?`,
+      [idUsuario]
+    );
+
+    return res.json(atualizado[0]);
   } catch (erro) {
     await conn.rollback();
-    console.error(erro);
-    res.status(500).json({ message: 'Erro ao atualizar perfil do prestador.' });
+    console.error('Erro detalhado PUT /prestadores/:idUsuario:', erro);
+    return res.status(500).json({ message: 'Erro ao salvar configuração do prestador.' });
   } finally {
     conn.release();
   }
 });
 
-app.post('/prestadores/:id/logo', upload.single('logotipo'), async (req, res) => {
-  const { id } = req.params;
-
-  if (!req.file) {
-    return res.status(400).json({ message: 'Nenhuma imagem enviada.' });
+app.post('/prestadores/:idUsuario/logo', async (req, res) => {
+  const idUsuario = Number(req.params.idUsuario);
+  if (!idUsuario) {
+    return res.status(400).json({ message: 'idUsuario inválido.' });
   }
 
-  const logotipoUrlPrestador = `/uploads/${req.file.filename}`;
-
   try {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    const rawBuffer = Buffer.concat(chunks);
+    const contentType = req.headers['content-type'] || '';
+    const boundaryMatch = contentType.match(/boundary=(.+)$/);
+
+    if (!boundaryMatch) {
+      return res.status(400).json({ message: 'Envio multipart inválido.' });
+    }
+
+    const boundary = Buffer.from(`--${boundaryMatch[1].trim()}`);
+    const bodyStr = rawBuffer.toString('latin1');
+    const mimeMatch = bodyStr.match(/Content-Type:\s*(image\/[a-zA-Z0-9.+-]+)/i);
+    const mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/jpeg';
+    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+
+    const headerEndIdx = rawBuffer.indexOf(Buffer.from('\r\n\r\n'));
+    if (headerEndIdx === -1) {
+      return res.status(400).json({ message: 'Arquivo de imagem não encontrado.' });
+    }
+
+    const fileStart = headerEndIdx + 4;
+    const afterStart = rawBuffer.subarray(fileStart);
+    const boundaryIdx = afterStart.indexOf(boundary);
+    const fileEnd = boundaryIdx !== -1 ? fileStart + boundaryIdx - 2 : rawBuffer.length;
+    const fileBuffer = rawBuffer.subarray(fileStart, fileEnd);
+
+    if (!fileBuffer.length) {
+      return res.status(400).json({ message: 'Imagem vazia.' });
+    }
+
+    const dir = path.join(__dirname, 'uploads', 'logos');
+    fs.mkdirSync(dir, { recursive: true });
+
+    const filename = `logo_${idUsuario}_${Date.now()}.${ext}`;
+    const fullPath = path.join(dir, filename);
+    fs.writeFileSync(fullPath, fileBuffer);
+
+    const logoUrl = `/uploads/logos/${filename}`;
     await pool.execute(
       'UPDATE prestador SET logotipoUrlPrestador = ? WHERE idUsuario = ?',
-      [logotipoUrlPrestador, id]
+      [logoUrl, idUsuario]
     );
-    res.json({ logotipoUrlPrestador });
+
+    return res.json({ logotipoUrlPrestador: logoUrl });
   } catch (erro) {
-    console.error(erro);
-    res.status(500).json({ message: 'Erro ao salvar logotipo no banco.' });
+    console.error('Erro POST /prestadores/:idUsuario/logo:', erro);
+    return res.status(500).json({ message: 'Erro ao salvar logotipo.' });
   }
 });
 
 // ==========================================
-// 3. PEDIDOS 
+// 3. PEDIDOS
 // ==========================================
-
 async function buscarPedidos({ idUsuario }) {
   let sql = `
     SELECT

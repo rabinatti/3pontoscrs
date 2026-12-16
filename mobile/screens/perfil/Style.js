@@ -111,6 +111,29 @@ const styles = StyleSheet.create({
     color: '#9A3412',
     lineHeight: 19,
   },
+    modalFundo: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 37, 55, 0.55)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 20,
+    maxHeight: '88%',
+  },
+  modalTitulo: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#0F2537',
+    marginBottom: 12,
+  },
+  modalAcoes: {
+    gap: 10,
+    marginTop: 12,
+  },
+
 });
 
 export default styles;
