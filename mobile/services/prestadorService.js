@@ -1,9 +1,9 @@
 import { Linking } from 'react-native';
 import { apiRequest } from '../integrations/api';
 
-export async function listarPrestadores(categoria = 'Todas', busca = '') {
+export async function listarPrestadores(servico = 'Todas', busca = '') {
   const params = new URLSearchParams();
-  if (categoria && categoria !== 'Todas') params.append('categoria', categoria);
+  if (servico && servico !== 'Todas') params.append('categoria', servico);
   if (busca.trim()) params.append('busca', busca.trim());
 
   const query = params.toString() ? `?${params.toString()}` : '';

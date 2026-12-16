@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,34 +7,46 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import HeaderApp from '../../components/headerApp/HeaderApp';
 import styles from './Style';
 
 import { obterUsuarioLogado } from '../../services/authService';
 import { listarPedidosPorUsuario } from '../../services/pedidoService';
 
+const ROTULO_STATUS = {
+  PENDENTE: 'Pendente',
+  EM_ANDAMENTO: 'Em andamento',
+  CONCLUIDA: 'Concluída',
+  CANCELADA: 'Cancelada',
+};
+
 export default function MeusPedidosScreen({ navigation }) {
   const [pedidos, setPedidos] = useState([]);
   const [carregando, setCarregando] = useState(false);
 
-  useEffect(() => {
-    carregarPedidos();
-  }, []);
-
-  async function carregarPedidos() {
+  const carregarPedidos = useCallback(async () => {
     setCarregando(true);
     try {
-        const usuario = await obterUsuarioLogado();
-        if (usuario?.idUsuario) {
+      const usuario = await obterUsuarioLogado();
+      if (usuario?.idUsuario) {
         const dados = await listarPedidosPorUsuario(usuario.idUsuario);
-        setPedidos(dados || []);
-}
+        setPedidos(Array.isArray(dados) ? dados : []);
+      } else {
+        setPedidos([]);
+      }
     } catch (erro) {
       console.error('Erro ao buscar pedidos:', erro);
     } finally {
       setCarregando(false);
     }
-  }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      carregarPedidos();
+    }, [carregarPedidos])
+  );
 
   return (
     <SafeAreaView style={styles.container}>
@@ -59,7 +71,10 @@ export default function MeusPedidosScreen({ navigation }) {
           </View>
         ) : (
           pedidos.map((pedido) => {
-            const concluido = pedido.statusPedido === 'Concluída';
+            const statusNormalizado = String(pedido.statusPedido || '').toUpperCase();
+            const concluido = statusNormalizado === 'CONCLUIDA';
+            const textoStatus = ROTULO_STATUS[statusNormalizado] || pedido.statusPedido;
+
             return (
               <View key={pedido.idPedido} style={styles.cardPedido}>
                 <View style={styles.topoCard}>
@@ -79,10 +94,14 @@ export default function MeusPedidosScreen({ navigation }) {
                         { color: concluido ? '#16A34A' : '#D97706' },
                       ]}
                     >
-                      {pedido.statusPedido}
+                      {textoStatus}
                     </Text>
                   </View>
                 </View>
+
+                {pedido.nomeServico ? (
+                  <Text style={styles.metaDados}>Serviço: {pedido.nomeServico}</Text>
+                ) : null}
 
                 <Text style={styles.metaDados}>
                   Pedido PED-{pedido.idPedido} • Início: {pedido.dataInicioPedido}

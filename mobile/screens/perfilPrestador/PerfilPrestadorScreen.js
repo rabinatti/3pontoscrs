@@ -9,37 +9,40 @@ import {
   Alert,
   Linking,
   SafeAreaView,
+  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import styles from './Style';
 import { obterUsuarioLogado } from '../../services/authService';
+import { realizarPedido } from '../../services/pedidoService';
 import { API_BASE_URL } from '../../integrations/api';
 
-const CATEGORIAS = [
-  'Elétrica',
-  'Hidráulica',
-  'Pintura',
-  'Ar-Condicionado',
-  'Alvenaria',
-  'Serralheria',
-  'Jardinagem',
-  'Limpeza',
-  'Serviços Gerais',
-];
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function PerfilPrestadorScreen({ route, navigation }) {
   const prestador = route?.params?.prestador || {};
 
+  const [usuarioLogado, setUsuarioLogado] = useState(null);
   const [ehDono, setEhDono] = useState(false);
   const [editando, setEditando] = useState(false);
   const [descricao, setDescricao] = useState(prestador.descricaoPrestador || '');
-  const [categoria, setCategoria] = useState(prestador.categoriaServico || 'Serviços Gerais');
   const [logoUrl, setLogoUrl] = useState(prestador.logotipoUrlPrestador || null);
   const [salvando, setSalvando] = useState(false);
+  const [enviandoContato, setEnviandoContato] = useState(false);
+
+  const baseHost = API_BASE_URL.replace('/api', '');
+
+  // Aceita array de URLs/objetos em prestador.fotos ou string separada por vírgula
+  const fotosCarrossel = Array.isArray(prestador.fotos)
+    ? prestador.fotos.map((f) => (typeof f === 'string' ? f : f.urlFoto)).filter(Boolean)
+    : typeof prestador.fotos === 'string' && prestador.fotos.trim()
+      ? prestador.fotos.split(',').map((u) => u.trim()).filter(Boolean)
+      : [];
 
   useEffect(() => {
     obterUsuarioLogado().then((u) => {
+      setUsuarioLogado(u || null);
       if (u && Number(u.idUsuario) === Number(prestador.idUsuario)) {
         setEhDono(true);
       }
@@ -53,6 +56,9 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
     .join('')
     .toUpperCase();
 
+  const telefoneBruto = prestador.celularUsuario || prestador.contatoPrestador || prestador.whatsappPrestador || '';
+  const emailContato = prestador.emailUsuario || prestador.emailPrestador || '';
+
   async function salvarPerfil() {
     setSalvando(true);
     try {
@@ -61,7 +67,6 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           descricaoPrestador: descricao,
-          categoriaServico: categoria,
         }),
       });
 
@@ -131,16 +136,51 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
     }
   }
 
-  function abrirWhatsApp() {
-    const numeroLimpo = String(prestador.celularUsuario || prestador.whatsappPrestador || '').replace(/\D/g, '');
+  function resolverIdServicoParaPedido() {
+    if (prestador.idServico) return Number(prestador.idServico);
+    if (typeof prestador.idsServico === 'string' && prestador.idsServico.trim()) {
+      const primeiroId = Number(prestador.idsServico.split(',')[0].trim());
+      if (!Number.isNaN(primeiroId)) return primeiroId;
+    }
+    return null;
+  }
+
+  async function contatarERegistrarPedido() {
+    const numeroLimpo = String(telefoneBruto).replace(/\D/g, '');
     if (!numeroLimpo) {
       Alert.alert('Indisponível', 'Este prestador não possui número de WhatsApp cadastrado.');
       return;
     }
-    const mensagem = encodeURIComponent(
-      `Olá ${prestador.nomeFantasiaPrestador}, encontrei seu perfil no PredialLink e gostaria de solicitar um orçamento.`
-    );
-    Linking.openURL(`https://wa.me/55${numeroLimpo}?text=${mensagem}`);
+
+    if (!usuarioLogado?.idUsuario) {
+      Alert.alert('Login necessário', 'Faça login para registrar o pedido e contatar o prestador.');
+      return;
+    }
+
+    if (Number(usuarioLogado.idUsuario) === Number(prestador.idUsuario)) {
+      Alert.alert('Ação não permitida', 'Você não pode contratar o seu próprio perfil.');
+      return;
+    }
+
+    const idServico = resolverIdServicoParaPedido();
+    if (!idServico) {
+      Alert.alert('Serviço indisponível', 'Não foi possível identificar um serviço vinculado a este prestador.');
+      return;
+    }
+
+    setEnviandoContato(true);
+    try {
+      await realizarPedido(usuarioLogado.idUsuario, prestador.idUsuario, idServico);
+
+      const mensagem = encodeURIComponent(
+        `Olá ${prestador.nomeFantasiaPrestador}, encontrei seu perfil no PredialLink e gostaria de solicitar um orçamento.`
+      );
+      await Linking.openURL(`https://wa.me/55${numeroLimpo}?text=${mensagem}`);
+    } catch (erro) {
+      Alert.alert('Erro ao registrar pedido', erro.message || 'Não foi possível criar o pedido em aberto.');
+    } finally {
+      setEnviandoContato(false);
+    }
   }
 
   return (
@@ -151,14 +191,15 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
           style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}
         >
           <Ionicons name="arrow-back" size={22} color="#0F2537" />
-          <Text style={{ marginLeft: 6, color: '#0F2537', fontWeight: '600' }}>Voltar</Text>
+          <Text style={{ marginLeft: 6, color: '#0F2537', fontWeight: '600' }}>Voltar para busca</Text>
         </TouchableOpacity>
 
+        {/* Cabeçalho e logotipo */}
         <View style={{ alignItems: 'center', marginBottom: 20 }}>
           <View style={{ position: 'relative' }}>
             {logoUrl ? (
               <Image
-                source={{ uri: `${API_BASE_URL.replace('/api', '')}${logoUrl}` }}
+                source={{ uri: logoUrl.startsWith('http') ? logoUrl : `${baseHost}${logoUrl}` }}
                 style={{ width: 88, height: 88, borderRadius: 44 }}
               />
             ) : (
@@ -198,17 +239,18 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
           <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#0F2537', marginTop: 12 }}>
             {prestador.nomeFantasiaPrestador || 'Prestador'}
           </Text>
-          <Text style={{ fontSize: 14, color: '#E86C24', fontWeight: '600', marginTop: 4 }}>
-            {categoria}
+          <Text style={{ fontSize: 14, color: '#E86C24', fontWeight: '600', marginTop: 4, textAlign: 'center' }}>
+            {prestador.servicos || 'Serviços não informados'}
           </Text>
         </View>
 
+        {/* Sobre o profissional */}
         <View
           style={{
             backgroundColor: '#FFFFFF',
             borderRadius: 12,
             padding: 16,
-            marginBottom: 20,
+            marginBottom: 16,
           }}
         >
           <View
@@ -231,37 +273,6 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
 
           {editando ? (
             <View style={{ gap: 12 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F2537' }}>
-                Categoria de atuação
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {CATEGORIAS.map((cat) => {
-                  const selecionada = categoria === cat;
-                  return (
-                    <TouchableOpacity
-                      key={cat}
-                      onPress={() => setCategoria(cat)}
-                      style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 20,
-                        backgroundColor: selecionada ? '#0F2537' : '#EDF2F7',
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: '600',
-                          color: selecionada ? '#FFFFFF' : '#0F2537',
-                        }}
-                      >
-                        {cat}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
               <Text style={{ fontSize: 13, fontWeight: '600', color: '#0F2537' }}>
                 Descrição dos serviços
               </Text>
@@ -303,8 +314,83 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
           )}
         </View>
 
+        {/* Carrossel de fotos (substitui os quadrados cortados e avaliações) */}
+        <View
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: 12,
+            paddingVertical: 14,
+            marginBottom: 16,
+          }}
+        >
+          <Text
+            style={{
+              fontSize: 16,
+              fontWeight: 'bold',
+              color: '#0F2537',
+              paddingHorizontal: 16,
+              marginBottom: 10,
+            }}
+          >
+            Fotos do trabalho
+          </Text>
+
+          {fotosCarrossel.length > 0 ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+            >
+              {fotosCarrossel.map((url, idx) => (
+                <View key={`${url}-${idx}`} style={{ width: SCREEN_WIDTH - 32, paddingHorizontal: 16 }}>
+                  <Image
+                    source={{ uri: url.startsWith('http') ? url : `${baseHost}${url}` }}
+                    style={{ width: '100%', height: 190, borderRadius: 10, backgroundColor: '#EDF2F7' }}
+                    resizeMode="cover"
+                  />
+                </View>
+              ))}
+            </ScrollView>
+          ) : (
+            <Text style={{ fontSize: 13, color: '#64748B', paddingHorizontal: 16 }}>
+              Nenhuma foto cadastrada para este prestador no momento.
+            </Text>
+          )}
+        </View>
+
+        {/* Informações de contato */}
+        <View
+          style={{
+            backgroundColor: '#FFFFFF',
+            borderRadius: 12,
+            padding: 16,
+            marginBottom: 20,
+            gap: 10,
+          }}
+        >
+          <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#0F2537' }}>
+            Contato
+          </Text>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="call-outline" size={18} color="#0F2537" />
+            <Text style={{ fontSize: 14, color: '#334155' }}>
+              {telefoneBruto || 'Telefone não informado'}
+            </Text>
+          </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="mail-outline" size={18} color="#0F2537" />
+            <Text style={{ fontSize: 14, color: '#334155' }}>
+              {emailContato || 'E-mail não informado'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Botão WhatsApp: registra pedido em aberto e abre WhatsApp */}
         <TouchableOpacity
-          onPress={abrirWhatsApp}
+          onPress={contatarERegistrarPedido}
+          disabled={enviandoContato}
           style={{
             backgroundColor: '#25D366',
             paddingVertical: 14,
@@ -317,7 +403,7 @@ export default function PerfilPrestadorScreen({ route, navigation }) {
         >
           <Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" />
           <Text style={{ color: '#FFFFFF', fontWeight: 'bold', fontSize: 16 }}>
-            Chamar no WhatsApp
+            {enviandoContato ? 'Registrando pedido...' : 'Chamar no WhatsApp'}
           </Text>
         </TouchableOpacity>
       </ScrollView>

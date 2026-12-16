@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,40 +9,64 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import HeaderApp from '../../components/headerApp/HeaderApp';
 import AppButton from '../../components/appButton/AppButton';
 import styles from './Style';
-
-import { useFocusEffect } from '@react-navigation/native';
-
 import { listarPrestadores } from '../../services/prestadorService';
-
-const CATEGORIAS = ['Todas', 'Elétrica', 'Hidráulica', 'Pintura', 'Ar-condicionado'];
 
 export default function CatalogoScreen({ navigation }) {
   const [busca, setBusca] = useState('');
-  const [categoriaAtiva, setCategoriaAtiva] = useState('Todas');
+  const [servicoAtivo, setServicoAtivo] = useState('Todas');
   const [prestadores, setPrestadores] = useState([]);
+  const [todosPrestadores, setTodosPrestadores] = useState([]);
   const [carregando, setCarregando] = useState(false);
 
-  // Preparado para buscar os dados reais da tabela Prestador no back-end
-    useFocusEffect(
-    React.useCallback(() => {
-        carregarPrestadores();
-    }, [])
+  const carregarPrestadores = useCallback(async (filtroServico, filtroBusca) => {
+    setCarregando(true);
+    try {
+      const dados = await listarPrestadores(filtroServico, filtroBusca);
+      const lista = Array.isArray(dados) ? dados : [];
+      setPrestadores(lista);
+
+      // Guarda a base completa quando sem filtro para extrair serviços ativos
+      if (filtroServico === 'Todas' && !filtroBusca.trim()) {
+        setTodosPrestadores(lista);
+      }
+    } catch (erro) {
+      console.error('Erro ao carregar prestadores:', erro);
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      carregarPrestadores(servicoAtivo, busca);
+    }, [carregarPrestadores, servicoAtivo, busca])
+  );
+
+  // Serviços em ordem alfabética A-Z apenas com prestadores vinculados
+  const opcoesServicos = useMemo(() => {
+    const nomes = new Set();
+
+    todosPrestadores.forEach((p) => {
+      if (typeof p.servicos === 'string' && p.servicos.trim()) {
+        p.servicos
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((nomeServico) => nomes.add(nomeServico));
+      }
+    });
+
+    const ordenados = Array.from(nomes).sort((a, b) =>
+      a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })
     );
 
-    async function carregarPrestadores() {
-        setCarregando(true);
-        try {
-            const dados = await listarPrestadores(categoriaAtiva, busca);
-            setPrestadores(dados || []);
-        } catch (erro) {
-        console.error('Erro ao carregar prestadores:', erro);
-        } finally {
-        setCarregando(false);
-        }
-    }
+    // Se nenhum serviço tiver prestador, não mostra chips de serviço (nem "Todas" sem itens)
+    return ordenados.length > 0 ? ['Todas', ...ordenados] : [];
+  }, [todosPrestadores]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -61,26 +85,38 @@ export default function CatalogoScreen({ navigation }) {
             onChangeText={setBusca}
             placeholder="Buscar: eletricista, hidráulica, pintura..."
             placeholderTextColor="#94A3B8"
+            returnKeyType="search"
           />
+          {busca.length > 0 && (
+            <TouchableOpacity onPress={() => setBusca('')}>
+              <Ionicons name="close-circle" size={18} color="#94A3B8" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        {/* Filtros de Categoria */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.listaCategorias}>
-          {CATEGORIAS.map((cat) => {
-            const ativa = categoriaAtiva === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.chipCategoria, ativa && styles.chipAtiva]}
-                onPress={() => setCategoriaAtiva(cat)}
-              >
-                <Text style={[styles.textoChip, ativa && styles.textoChipAtivo]}>{cat}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        {/* Filtros de Serviço em ordem A-Z (oculto se não houver serviço com prestador) */}
+        {opcoesServicos.length > 0 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.listaCategorias}
+          >
+            {opcoesServicos.map((srv) => {
+              const ativa = servicoAtivo === srv;
+              return (
+                <TouchableOpacity
+                  key={srv}
+                  style={[styles.chipCategoria, ativa && styles.chipAtiva]}
+                  onPress={() => setServicoAtivo(srv)}
+                >
+                  <Text style={[styles.textoChip, ativa && styles.textoChipAtivo]}>{srv}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         <View style={styles.barraContagem}>
           <Text style={styles.textoOrdem}>⇅ Ordem A–Z</Text>
@@ -112,9 +148,9 @@ export default function CatalogoScreen({ navigation }) {
         ) : prestadores.length === 0 ? (
           <View style={styles.vazioBox}>
             <Ionicons name="construct-outline" size={36} color="#94A3B8" />
-            <Text style={styles.vazioTitulo}>Nenhum prestador carregado</Text>
+            <Text style={styles.vazioTitulo}>Nenhum prestador encontrado</Text>
             <Text style={styles.vazioSub}>
-              Conecte o back-end para listar os registros da tabela Prestador.
+              Tente outro termo na busca ou limpe o filtro de serviço selecionado.
             </Text>
           </View>
         ) : (
@@ -129,7 +165,9 @@ export default function CatalogoScreen({ navigation }) {
 
                 <View style={styles.infoCard}>
                   <Text style={styles.nomePrestador}>{item.nomeFantasiaPrestador}</Text>
-                  <Text style={styles.categoriaPrestador}>{item.categoriaServico}</Text>
+                  <Text style={styles.categoriaPrestador}>
+                    {item.servicos || 'Serviços não informados'}
+                  </Text>
                   <View style={styles.badgeStatus}>
                     <Ionicons
                       name={item.disponivelPrestador ? 'checkmark-circle' : 'close-circle'}

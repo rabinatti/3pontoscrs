@@ -158,44 +158,120 @@ app.get('/prestadores', async (req, res) => {
 
   try {
     let sql = `
-      SELECT p.*, u.celularUsuario
+      SELECT
+        p.idUsuario,
+        p.nomeFantasiaPrestador,
+        p.descricaoPrestador,
+        p.logotipoUrlPrestador,
+        p.contatoPrestador,
+        p.disponivelPrestador,
+        u.celularUsuario,
+        u.emailUsuario,
+        GROUP_CONCAT(DISTINCT s.nomeServico ORDER BY s.nomeServico SEPARATOR ', ') AS servicos,
+        GROUP_CONCAT(DISTINCT s.idServico) AS idsServico,
+        GROUP_CONCAT(DISTINCT pf.urlFoto) AS fotos
       FROM prestador p
       LEFT JOIN usuario u ON u.idUsuario = p.idUsuario
+      LEFT JOIN prestador_servico ps ON ps.idPrestador = p.idUsuario
+      LEFT JOIN servico s ON s.idServico = ps.idServico
+      LEFT JOIN prestador_foto pf ON pf.idPrestador = p.idUsuario
       WHERE 1=1
     `;
     const params = [];
 
     if (categoria && categoria !== 'Todas') {
-      sql += ' AND p.categoriaServico = ?';
+      sql += `
+        AND EXISTS (
+          SELECT 1
+          FROM prestador_servico ps_f
+          JOIN servico s_f ON s_f.idServico = ps_f.idServico
+          WHERE ps_f.idPrestador = p.idUsuario
+            AND s_f.nomeServico = ?
+        )
+      `;
       params.push(categoria);
     }
 
-    if (busca) {
-      sql += ' AND (p.nomeFantasiaPrestador LIKE ? OR p.categoriaServico LIKE ? OR p.descricaoPrestador LIKE ?)';
-      params.push(`%${busca}%`, `%${busca}%`, `%${busca}%`);
+    if (busca && busca.trim()) {
+      const termo = `%${busca.trim()}%`;
+      sql += `
+        AND (
+          p.nomeFantasiaPrestador LIKE ?
+          OR p.descricaoPrestador LIKE ?
+          OR EXISTS (
+            SELECT 1
+            FROM prestador_servico ps_b
+            JOIN servico s_b ON s_b.idServico = ps_b.idServico
+            WHERE ps_b.idPrestador = p.idUsuario
+              AND s_b.nomeServico LIKE ?
+          )
+        )
+      `;
+      params.push(termo, termo, termo);
     }
+
+    sql += `
+      GROUP BY
+        p.idUsuario,
+        p.nomeFantasiaPrestador,
+        p.descricaoPrestador,
+        p.logotipoUrlPrestador,
+        p.contatoPrestador,
+        p.disponivelPrestador,
+        u.celularUsuario,
+        u.emailUsuario
+    `;
 
     const [rows] = await pool.execute(sql, params);
     res.json(rows);
   } catch (erro) {
-    console.error(erro);
+    console.error('Erro detalhado GET /prestadores:', erro);
     res.status(500).json({ message: 'Erro ao listar prestadores.' });
   }
 });
 
 app.put('/prestadores/:id', async (req, res) => {
   const { id } = req.params;
-  const { descricaoPrestador, categoriaServico } = req.body;
+  const { descricaoPrestador, nomeFantasiaPrestador, servicosIds } = req.body;
 
+  const conn = await pool.getConnection();
   try {
-    await pool.execute(
-      'UPDATE prestador SET descricaoPrestador = ?, categoriaServico = ? WHERE idUsuario = ?',
-      [descricaoPrestador ?? '', categoriaServico ?? 'Serviços Gerais', id]
-    );
+    await conn.beginTransaction();
+
+    if (nomeFantasiaPrestador !== undefined) {
+      await conn.execute(
+        'UPDATE prestador SET nomeFantasiaPrestador = ?, descricaoPrestador = ? WHERE idUsuario = ?',
+        [nomeFantasiaPrestador, descricaoPrestador ?? '', id]
+      );
+    } else {
+      await conn.execute(
+        'UPDATE prestador SET descricaoPrestador = ? WHERE idUsuario = ?',
+        [descricaoPrestador ?? '', id]
+      );
+    }
+
+    if (Array.isArray(servicosIds)) {
+      await conn.execute(
+        'DELETE FROM prestador_servico WHERE idPrestador = ?',
+        [id]
+      );
+
+      for (const idServico of servicosIds) {
+        await conn.execute(
+          'INSERT INTO prestador_servico (idPrestador, idServico) VALUES (?, ?)',
+          [id, idServico]
+        );
+      }
+    }
+
+    await conn.commit();
     res.json({ message: 'Perfil atualizado com sucesso.' });
   } catch (erro) {
+    await conn.rollback();
     console.error(erro);
     res.status(500).json({ message: 'Erro ao atualizar perfil do prestador.' });
+  } finally {
+    conn.release();
   }
 });
 
@@ -221,7 +297,94 @@ app.post('/prestadores/:id/logo', upload.single('logotipo'), async (req, res) =>
 });
 
 // ==========================================
-// 3. PACOTES E ASSINATURAS
+// 3. PEDIDOS 
+// ==========================================
+
+async function buscarPedidos({ idUsuario }) {
+  let sql = `
+    SELECT
+      p.idPedido,
+      p.idUsuario,
+      p.idPrestador,
+      p.idServico,
+      p.dataInicioPedido,
+      p.dataFinalizacaoPedido,
+      p.statusPedido,
+      pr.nomeFantasiaPrestador,
+      s.nomeServico
+    FROM pedido p
+    LEFT JOIN prestador pr ON pr.idUsuario = p.idPrestador
+    LEFT JOIN servico s ON s.idServico = p.idServico
+    WHERE 1=1
+  `;
+  const params = [];
+
+  if (idUsuario) {
+    sql += ' AND p.idUsuario = ?';
+    params.push(idUsuario);
+  }
+
+  sql += ' ORDER BY p.idPedido DESC';
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+}
+
+app.get('/pedidos', async (req, res) => {
+  try {
+    const rows = await buscarPedidos({ idUsuario: req.query.idUsuario });
+    res.json(rows);
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ message: 'Erro ao listar pedidos.' });
+  }
+});
+
+app.get('/usuarios/:idUsuario/pedidos', async (req, res) => {
+  try {
+    const rows = await buscarPedidos({ idUsuario: req.params.idUsuario });
+    res.json(rows);
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ message: 'Erro ao listar pedidos do usuário.' });
+  }
+});
+
+app.post('/pedidos', async (req, res) => {
+  const { idUsuario, idPrestador, idServico, dataInicioPedido, statusPedido } = req.body;
+
+  if (!idUsuario || !idPrestador || !idServico) {
+    return res.status(400).json({
+      message: 'Informe idUsuario, idPrestador e idServico.',
+    });
+  }
+
+  if (Number(idUsuario) === Number(idPrestador)) {
+    return res.status(400).json({
+      message: 'O usuário não pode criar um pedido para si mesmo.',
+    });
+  }
+
+  const dataInicio = dataInicioPedido || new Date().toISOString().split('T')[0];
+  const statusFinal = statusPedido || 'PENDENTE';
+
+  try {
+    const [resultado] = await pool.execute(
+      `INSERT INTO pedido (
+        idUsuario, idPrestador, idServico,
+        dataInicioPedido, dataFinalizacaoPedido, statusPedido
+      ) VALUES (?, ?, ?, ?, NULL, ?)`,
+      [idUsuario, idPrestador, idServico, dataInicio, statusFinal]
+    );
+    res.status(201).json({ idPedido: resultado.insertId });
+  } catch (erro) {
+    console.error(erro);
+    res.status(500).json({ message: 'Erro ao criar pedido.' });
+  }
+});
+
+// ==========================================
+// 4. PACOTES E ASSINATURAS
 // ==========================================
 app.get('/pacotes', async (req, res) => {
   try {
@@ -293,45 +456,6 @@ app.post('/assinaturas/simular', async (req, res) => {
   } catch (erro) {
     console.error(erro);
     res.status(500).json({ message: 'Erro ao processar assinatura.' });
-  }
-});
-
-// ==========================================
-// 4. PEDIDOS / SOLICITAÇÕES
-// ==========================================
-app.get('/pedidos', async (req, res) => {
-  const { idUsuario } = req.query;
-
-  try {
-    let sql = 'SELECT * FROM pedido';
-    const params = [];
-
-    if (idUsuario) {
-      sql += ' WHERE idUsuario = ?';
-      params.push(idUsuario);
-    }
-
-    const [rows] = await pool.execute(sql, params);
-    res.json(rows);
-  } catch (erro) {
-    console.error(erro);
-    res.status(500).json({ message: 'Erro ao listar pedidos.' });
-  }
-});
-
-app.post('/pedidos', async (req, res) => {
-  const { idUsuario, idPrestador, descricaoPedido, statusPedido } = req.body;
-
-  try {
-    const [resultado] = await pool.execute(
-      `INSERT INTO pedido (idUsuario, idPrestador, descricaoPedido, statusPedido)
-       VALUES (?, ?, ?, ?)`,
-      [idUsuario, idPrestador, descricaoPedido || '', statusPedido || 'pendente']
-    );
-    res.status(201).json({ idPedido: resultado.insertId });
-  } catch (erro) {
-    console.error(erro);
-    res.status(500).json({ message: 'Erro ao criar pedido.' });
   }
 });
 
