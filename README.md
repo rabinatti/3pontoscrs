@@ -136,6 +136,6 @@ O modelo conceitual divide-se em dois núcleos principais:
 \---
 
 ## 10\. Link
-https://c-rabinatti-l4fqds-mxqnq0ucvngcvqn8.on.expo.app
+[https://c-rabinatti-l4fqds-mxqnq0ucvngcvqn8.on.expo.app](https://c-rabinatti-l4fqds-mxrkt5mez0m7xkwv.on.expo.app)
 
 \---
