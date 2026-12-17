@@ -10,10 +10,13 @@
 1. [Visão Geral e Escopo](#1-visão-geral-e-escopo)
 2. [Atores do Sistema](#2-atores-do-sistema)
 3. [Requisitos Funcionais (RF)](#3-requisitos-funcionais-rf)
-4. [Requisitos Não Funcionais (RNF) e Regras de Negócio (RN)](#4-requisitos-não-funcionais-rnf-e-regras-de-negócio-rn)
-5. [Casos de Uso](#5-casos-de-uso)
-6. [Modelo de Domínio (Arquitetura de Classes)](#6-modelo-de-domínio-arquitetura-de-classes)
-7. [Pontos em Aberto / Decisões de Projeto](#7-pontos-em-aberto--decisões-de-projeto)
+4. [Requisitos Funcionais Implantados](#4-requisitos-implantados)
+5. [Requisitos Não Funcionais (RNF) e Regras de Negócio (RN)](#5-requisitos-não-funcionais-rnf-e-regras-de-negócio-rn)
+6. [Casos de Uso](#6-casos-de-uso)
+7. [Diagrama de Classes](#7-diagrama-de-classes)
+8. [Modelo de Domínio (Arquitetura de Classes)](#8-modelo-de-domínio-arquitetura-de-classes)
+9. [Pontos em Aberto / Decisões de Projeto](#9-pontos-em-aberto)
+10. [Link](#10-link)
 
 \---
 
@@ -70,7 +73,13 @@ O sistema contempla atores humanos e sistemas externos integrados:
 
 \---
 
-## 4\. Requisitos Não Funcionais (RNF) e Regras de Negócio (RN)
+## 4\. Requisitos Implantados
+
+<img width="1280" height="720" alt="Requisitos Implantados" src="https://github.com/user-attachments/assets/359cb27f-29a2-4ebb-83c1-918e20d88254" />
+
+\---
+
+## 5\. Requisitos Não Funcionais (RNF) e Regras de Negócio (RN)
 
 ### Requisitos Não Funcionais
 
@@ -94,20 +103,19 @@ O sistema contempla atores humanos e sistemas externos integrados:
 
 \---
 
-## 5\. Casos de Uso (Resumo do Diagrama)
+## 6\. Casos de Uso
 
-O sistema conta com 15 Casos de Uso principais mapeados:
-
-* **UC01 a UC03:** Cadastro, Validação por Código e Autenticação no App.
-* **UC04 a UC06:** Busca de Prestadores, Consulta de Páginas e Contato Direto.
-* **UC07:** Avaliação de Prestadores.
-* **UC08 a UC11:** Cadastro como Prestador, Contratação de Pacotes, Gestão de Página e Pagamento de Mensalidades.
-* **UC12 a UC14:** Visualização de Anúncios, Gestão de Anúncios e Moderação Administrativa.
-* **UC15:** Recuperação de Senha.
+<img width="1355" height="1216" alt="Diagrama de caso de uso" src="https://github.com/user-attachments/assets/c5567b34-a265-4aff-a7c4-a56e24dc2f74" />
 
 \---
 
-## 6\. Modelo de Domínio (Arquitetura de Classes)
+## 7\. Diagrama de Classes
+
+<img width="872" height="804" alt="Diagrama de Classes drawio" src="https://github.com/user-attachments/assets/eb7369f0-31ff-4fdf-b578-10ca6cb20d2e" />
+
+\---
+
+## 8\. Modelo de Domínio (Arquitetura de Classes)
 
 O modelo conceitual divide-se em dois núcleos principais:
 
@@ -116,7 +124,7 @@ O modelo conceitual divide-se em dois núcleos principais:
 
 \---
 
-## 7\. Pontos em Aberto / Decisões Pendentes com o Professor
+## 9\. Pontos em Aberto
 
 > \*Estes tópicos estão mapeados para validação contínua com as orientações da disciplina:\*
 
@@ -125,5 +133,9 @@ O modelo conceitual divide-se em dois núcleos principais:
 3. **Prazos de Bloqueio:** Definição exata do tempo limite tolerado para avaliação antes do bloqueio automático da conta.
 4. **Diferenciais dos Pacotes:** Atributos específicos que diferenciam os planos Básico, Plus e Premium (ex: destaque na busca, limite de fotos).
 
-## 8\. Link
+\---
+
+## 10\. Link
 https://c-rabinatti-l4fqds-mxqnq0ucvngcvqn8.on.expo.app
+
+\---
